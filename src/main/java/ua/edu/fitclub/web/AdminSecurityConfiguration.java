@@ -16,7 +16,9 @@ import org.springframework.security.web.SecurityFilterChain;
 @Configuration
 public class AdminSecurityConfiguration {
     @Bean
-    PasswordEncoder passwordEncoder() { return PasswordEncoderFactories.createDelegatingPasswordEncoder(); }
+    PasswordEncoder passwordEncoder() {
+        return PasswordEncoderFactories.createDelegatingPasswordEncoder();
+    }
 
     @Bean
     UserDetailsService adminUser(@Value("${fitclub.admin.username}") String username,

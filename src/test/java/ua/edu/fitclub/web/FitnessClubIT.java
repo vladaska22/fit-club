@@ -9,20 +9,32 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+
 import java.time.LocalDateTime;
+import ua.edu.fitclub.constant.RuleNames;
+
 import static io.restassured.RestAssured.given;
-import static org.hamcrest.Matchers.*;
+import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.notNullValue;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "fitclub.admin.password=test-admin-password")
 @Testcontainers(disabledWithoutDocker = true)
 class FitnessClubIT {
-    @Container @ServiceConnection
+    @Container
+    @ServiceConnection
     static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
-    @Value("${local.server.port}") int port;
-    @BeforeEach void setPort() { RestAssured.port = port; }
+    @Value("${local.server.port}")
+    int port;
 
-    @Test void completesEnrollmentLifecycleOverHttp() {
+    @BeforeEach
+    void setPort() {
+        RestAssured.port = port;
+    }
+
+    @Test
+    void completesEnrollmentLifecycleOverHttp() {
         long trainerId = create("/api/trainers", """
                 {"name":"Trainer","email":"trainer-%s@example.test"}
                 """.formatted(System.nanoTime()));
@@ -36,20 +48,33 @@ class FitnessClubIT {
         given().post("/api/sessions/" + sessionId + "/complete").then().statusCode(200).body("status", equalTo("COMPLETED"));
     }
 
-    @Test void rejectsDuplicateEnrollmentAndEnrollmentAfterCancellation() {
+    @Test
+    void rejectsDuplicateEnrollmentAndEnrollmentAfterCancellation() {
         long trainerId = create("/api/trainers", "{\"name\":\"Trainer\",\"email\":\"negative-" + System.nanoTime() + "@example.test\"}");
         long memberId = create("/api/members", "{\"name\":\"Member\",\"email\":\"negative-" + System.nanoTime() + "@example.test\"}");
         long sessionId = create("/api/sessions", sessionJson(trainerId));
         String path = "/api/sessions/" + sessionId + "/enrollments";
         String enrollment = "{\"memberId\":" + memberId + "}";
+        Number ruleId = given().auth().preemptive().basic("admin", "test-admin-password")
+                .contentType("application/json")
+                .body("{\"name\":\"" + RuleNames.ENROLLMENT_ALLOWED + "\",\"expression\":\"false\"}")
+                .post("/api/rules").then().statusCode(201).extract().path("id");
+        given().contentType("application/json").body(enrollment).post(path).then().statusCode(409);
+        given().get("/api/sessions/" + sessionId).then().statusCode(200).body("status", equalTo("SCHEDULED"));
+        given().auth().preemptive().basic("admin", "test-admin-password")
+                .contentType("application/json").body("{\"expression\":\"true\"}")
+                .put("/api/rules/" + ruleId.longValue()).then().statusCode(200);
         given().contentType("application/json").body(enrollment).post(path).then().statusCode(201);
         given().contentType("application/json").body(enrollment).post(path).then().statusCode(409);
         given().get("/api/sessions/" + sessionId).then().statusCode(200).body("status", equalTo("SCHEDULED"));
         given().post("/api/sessions/" + sessionId + "/cancel").then().statusCode(200);
         given().contentType("application/json").body(enrollment).post(path).then().statusCode(409);
+        given().auth().preemptive().basic("admin", "test-admin-password")
+                .delete("/api/rules/" + ruleId.longValue()).then().statusCode(204);
     }
 
-    @Test void rejectsMalformedRuleOverHttp() {
+    @Test
+    void rejectsMalformedRuleOverHttp() {
         given().contentType("application/json")
                 .body("{\"name\":\"unauthorized\",\"expression\":\"true\"}")
                 .post("/api/rules").then().statusCode(401);
@@ -59,7 +84,8 @@ class FitnessClubIT {
                 .post("/api/rules").then().statusCode(400).body("title", equalTo("Invalid request"));
     }
 
-    @Test void administratorCanManageAndEvaluateRulesOverHttp() {
+    @Test
+    void administratorCanManageAndEvaluateRulesOverHttp() {
         String name = "discount-" + System.nanoTime();
         Number id = given().auth().preemptive().basic("admin", "test-admin-password")
                 .contentType("application/json")
@@ -82,6 +108,7 @@ class FitnessClubIT {
                 .header("Location", notNullValue()).extract().path("id");
         return id.longValue();
     }
+
     private String sessionJson(long trainerId) {
         return "{\"name\":\"Yoga\",\"trainerId\":" + trainerId + ",\"startsAt\":\""
                 + LocalDateTime.now().plusDays(3).withNano(0) + "\",\"durationMinutes\":60,\"capacity\":8}";
