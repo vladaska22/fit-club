@@ -1,0 +1,17 @@
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/fitclub}
+    username: ${DB_USER:fitclub}
+    password: ${DB_PASSWORD:fitclub}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+  jackson:
+    default-property-inclusion: non_null
+fitclub:
+  admin:
+    username: ${FITCLUB_ADMIN_USERNAME:admin}
+    password: ${FITCLUB_ADMIN_PASSWORD}
